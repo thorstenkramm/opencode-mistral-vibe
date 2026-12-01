@@ -19,6 +19,13 @@ OpenCode v2 plugin that uses the Mistral API key from [Mistral Vibe](https://mis
 - Sends the OpenCode session ID as `x-affinity`, as Vibe does, so related requests can reuse Mistral's prompt cache.
 - Rereads the key at most once a minute, so running `vibe --setup` again takes effect without a restart.
 - Makes context overflows recoverable. Mistral rejects oversized prompts with `Prompt 264620 > 262144 maximum context length`, wording OpenCode doesn't recognize, so OpenCode would show the error instead of compacting. The plugin rewrites that response into the standard `context_length_exceeded` form, and OpenCode then compacts the conversation and retries. This matters most when you switch a long session from a model with a bigger window (such as Claude) to Mistral, whose models have a 256k window.
+- Shows the monthly Vibe **usage** in the prompt footer, rendered exactly like the Vibe CLI's gauge, for Mistral models:
+
+  ```text
+  …/opencode-mistr…  usage ██▍    40%  shift+tab agents  ctrl+p commands
+  ```
+
+  The gauge comes from the same billing API the Vibe CLI reads (`GET /v1/billing/budget`), polled every minute and refreshed shortly after each turn. It is a six-cell, eighth-cell-precise bar of the percentage **used** (floored, like the CLI), with ` · PAYG` once pay-as-you-go covers usage past 100%. It only appears while a Mistral model is selected, and disappears when the budget can't be read.
 
 If you've connected your own Mistral API key in OpenCode, through the UI or `MISTRAL_API_KEY`, that key is used and the plugin leaves the request alone.
 
@@ -44,7 +51,7 @@ Add the directory to `~/.config/opencode/opencode.jsonc`:
 }
 ```
 
-OpenCode loads a plugin directory through its root `index.js`, which re-exports `dist/index.js`. Restart the service after installing or rebuilding:
+OpenCode loads a plugin directory through its root `index.js` (server part) and root `tui.tsx` (footer gauge part), which re-export `dist/index.js` and `src/tui.tsx`. Restart the service after installing or rebuilding:
 
 ```sh
 opencode service restart
@@ -53,13 +60,14 @@ opencode run --model mistral/mistral-vibe-cli-latest 'Reply with exactly: ok'
 
 ## Billing
 
-The `mistral-vibe-cli-*` IDs are aliases of standard Mistral models. Check the Mistral admin console after a few requests to see whether your plan bills them to the Vibe subscription or as regular API usage. The plugin shows no per-token price for them.
+The `mistral-vibe-cli-*` IDs are aliases of standard Mistral models. Check the Mistral admin console after a few requests to see whether your plan bills them to the Vibe subscription or as regular API usage. The plugin shows no per-token price for them; the footer gauge shows the monthly Vibe usage instead, in the Vibe CLI's own format.
 
 ## Development
 
 ```sh
-npm test        # unit tests (node:test)
-npm run build   # compile to dist/
+npm test             # unit tests (node:test)
+npm run build        # compile the server part to dist/
+npm run typecheck:tui  # typecheck the TUI part (src/tui.tsx)
 ```
 
 ## License
