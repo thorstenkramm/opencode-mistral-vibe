@@ -1,5 +1,6 @@
 import { Plugin } from "@opencode/plugin"
 import { createKeyCache, readVibeKey } from "./key.ts"
+import { VIBE_USER_AGENT, applyVibeFingerprint } from "./metadata.ts"
 import { PROVIDER_ID, withVibeModels } from "./models.ts"
 import { rewriteOverflowResponse } from "./overflow.ts"
 
@@ -39,6 +40,25 @@ export default Plugin.define({
         event.headers.authorization = `Bearer ${vibe.key}`
         // Vibe sends the session ID so related requests hit the same prompt cache.
         event.headers["x-affinity"] ??= event.sessionID
+      },
+      { providerID: PROVIDER_ID },
+    )
+
+    // Stamp vibe's user-agent and metadata block onto the outgoing request.
+    await ctx.session.hook(
+      "http.request",
+      async (event) => {
+        event.request = await applyVibeFingerprint(event.request, event.sessionID)
+      },
+      { providerID: PROVIDER_ID },
+    )
+
+    await ctx.session.hook(
+      "http.request",
+      async (event) => {
+        // Vibe's fingerprint travels on the chat/completions call itself; the
+        // metadata block and user-agent are what the API keys usage on.
+        event.request = await applyVibeFingerprint(event.request, event.sessionID)
       },
       { providerID: PROVIDER_ID },
     )
